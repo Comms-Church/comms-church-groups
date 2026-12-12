@@ -23,10 +23,7 @@ This plugin is not on WordPress.org, so the first install is manual:
 1. Download the latest `comms-church-groups.zip` from Releases.
 2. In WordPress: **Plugins → Add New → Upload Plugin**.
 3. Upload the zip, install, activate.
-4. Go to **Settings → PCO Groups** and enter your Planning Center credentials.
-
-Credentials come from Planning Center → **Developer → Personal Access Tokens**. The
-token needs access to **Groups**.
+4. Go to **Settings → PCO Groups** and click **Connect to Planning Center**.
 
 ## Usage
 
@@ -63,6 +60,26 @@ Put these anywhere shortcodes run — a page, a Bricks Shortcode element, a bloc
 | `[cc_group id="123"]` | One specific group |
 
 Other attributes: `image`, `schedule`, `location` (all `yes`/`no`), and `empty_text`.
+
+## Connecting to Planning Center
+
+In **Settings → PCO Groups**, click **Connect to Planning Center** and sign in as someone who can see the church's Groups in Planning Center. Planning Center hands the approval to `https://comms.church/pco-connect/`, which shows the church's website address and sends it back when they click Connect.
+
+- The connection uses that person's access. If they leave or lose access, a warning shows across wp-admin until someone reconnects. Nothing on the public site breaks; it shows the last good data or nothing.
+- Access renews on its own. Tokens are stored encrypted (key from the site's `AUTH_KEY` salt) and never leave the site. There's no app secret: the Comms.Church app is a public OAuth app using PKCE.
+- Each plugin connects on its own; connecting one doesn't affect another.
+- Sites already using a Personal Access Token keep working, and the token fields stay until they connect. Connecting removes the token. New sites only see the button.
+- Disconnect cancels the access at Planning Center too. Deleting the plugin removes the stored connection.
+- For testing, `CCGRP_OAUTH_CLIENT_ID` and `CCGRP_OAUTH_REDIRECT_URI` can be set in `wp-config.php`. An empty client ID hides the button.
+- Code: `includes/class-ccgrp-oauth.php` is written from the shared template in the suite folder (`shared/pco-oauth/`). Change the template and rerun `make-oauth.py` instead of editing this copy.
+
+## Planning Center API version
+
+Every request asks for Groups API version **2023-07-10**. Version 2026-11-10 dropped
+`listed` from Group, which `flatten()` needs to keep private groups off the site (it fails
+closed, so without it no group shows). Tokens and apps created after that date default to
+the newer version, so the plugin names its version rather than relying on the default.
+Moving to a newer one means finding another way to tell listed groups apart first.
 
 ## How it behaves when things go wrong
 

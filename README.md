@@ -73,6 +73,13 @@ In **Settings → PCO Groups**, click **Connect to Planning Center** and sign in
 - For testing, `CCGRP_OAUTH_CLIENT_ID` and `CCGRP_OAUTH_REDIRECT_URI` can be set in `wp-config.php`. An empty client ID hides the button.
 - Code: `includes/class-ccgrp-oauth.php` is written from the shared template in the suite folder (`shared/pco-oauth/`). Change the template and rerun `make-oauth.py` instead of editing this copy.
 
+## What reaches the public website
+
+- Only groups that are listed in Planning Center's public group directory and not archived. Private and unlisted groups never show (if Planning Center doesn't say, the group is treated as private).
+- A meeting place shows only when the group's location is set to **Exact** for non-members ("Non-Member Display" in Groups). Homes set to Approximate or Hidden show nothing: the API gives a signed-in admin the exact address whatever the leader chose, so the plugin can't show a safe approximate one.
+- Leaders' email addresses are never shown. Visitors use the group's Church Center page to join or get in touch.
+- No member names or rosters are read.
+
 ## Planning Center API version
 
 Every request asks for Groups API version **2023-07-10**. Version 2026-11-10 dropped

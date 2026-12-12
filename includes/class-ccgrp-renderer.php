@@ -187,10 +187,6 @@ class CCGRP_Renderer {
                             <svg class="ccgrp-ext" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" focusable="false"><path d="M4 2h6v6M10 2L3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                             <span class="screen-reader-text"><?php esc_html_e( '(opens in a new tab)', 'comms-church-groups' ); ?></span>
                         </a>
-                    <?php elseif ( ! empty( $g['contact_email'] ) ) : ?>
-                        <a class="ccgrp-btn" href="mailto:<?php echo esc_attr( $g['contact_email'] ); ?>">
-                            <?php esc_html_e( 'Contact leader', 'comms-church-groups' ); ?>
-                        </a>
                     <?php endif; ?>
                     <?php if ( ! $open ) : ?>
                         <span class="ccgrp-badge"><?php esc_html_e( 'Closed', 'comms-church-groups' ); ?></span>

@@ -177,14 +177,17 @@ class CCGRP_API {
         $location = null;
         if ( $loc_id = $rel_id( 'location' ) ) {
             $loc = $lookup( 'Location', $loc_id );
-            if ( $loc ) {
-                $la = $loc['attributes'] ?? array();
+            $la = $loc['attributes'] ?? array();
+            /* Many groups meet in someone's home. The leader chooses what non-members see
+               ("Non-Member Display": hidden, approximate or exact), but the API answers a
+               signed-in admin with the exact address whatever they chose. So show a
+               location only when it is set to exact; anything else, or no answer, shows
+               nothing. */
+            if ( $loc && 'exact' === ( $la['display_preference'] ?? '' ) ) {
                 $location = array(
                     'id'        => $loc['id'],
                     'name'      => $la['name'] ?? '',
-                    /* PCO hides exact addresses when a group is set to "approximate" —
-                       respect that and fall back to the fuzzy string. */
-                    'address'   => $la['full_formatted_address'] ?? ( $la['approximate_address'] ?? '' ),
+                    'address'   => $la['full_formatted_address'] ?? '',
                     'latitude'  => $la['latitude'] ?? null,
                     'longitude' => $la['longitude'] ?? null,
                 );
@@ -227,7 +230,6 @@ class CCGRP_API {
             'description'   => $description,
             'schedule'      => $a['schedule'] ?? '',
             'image'         => $image,
-            'contact_email' => $a['contact_email'] ?? '',
             'members'       => $a['memberships_count'] ?? null,
             /* Not present on the Group resource in current API versions — kept so the
                renderer has something to read, and is_open() defaults to open when blank. */

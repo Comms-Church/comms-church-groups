@@ -62,3 +62,141 @@ test.describe('Admin pages', () => {
     expect(body).toContain('Planning Center Groups');
   });
 });
+
+// Planning Center's sign-in is faked by mu-plugins/smoke-oauth.php. Each test stands
+// in for Planning Center and comms.church: it reads where the plugin sends the admin,
+// then comes back the way comms.church would.
+test.describe.serial('Connect to Planning Center', () => {
+  const SETTINGS = '/wp-admin/options-general.php?page=ccgrp-settings';
+  const card = (page) => page.locator('.ccgrp-connection');
+
+  async function startConnecting(page) {
+    await page.goto(SETTINGS);
+    const href = await card(page).getByRole('link', { name: /^(Connect|Reconnect) to Planning Center$/ }).getAttribute('href');
+    const res = await page.request.get(href, { maxRedirects: 0 });
+    expect(res.status()).toBe(302);
+    const sentTo = new URL(res.headers().location);
+    const state = JSON.parse(Buffer.from(sentTo.searchParams.get('state'), 'base64url').toString());
+    return { sentTo, state };
+  }
+
+  async function comeBack(page, state, params) {
+    const back = new URL(state.r);
+    for (const [k, v] of Object.entries({ n: state.n, ...params })) back.searchParams.set(k, v);
+    await page.goto(back.href);
+    await expect(page.locator('#wpwrap')).toBeVisible();
+    await expectClean(page);
+  }
+
+  async function connect(page, kind) {
+    const { sentTo, state } = await startConnecting(page);
+    await comeBack(page, state, { code: `${kind}.${sentTo.searchParams.get('code_challenge')}` });
+  }
+
+  async function disconnect(page) {
+    await page.goto(SETTINGS);
+    // Followed rather than clicked: the test browser can stop drawing after a form post.
+    await page.goto(await card(page).getByRole('link', { name: 'Disconnect', exact: true }).evaluate((a) => a.href));
+    await expect(card(page)).toContainText('Connect to Planning Center');
+  }
+
+  test('Connect sends the admin to Planning Center with nothing secret', async ({ page }) => {
+    const { sentTo, state } = await startConnecting(page);
+    expect(sentTo.origin + sentTo.pathname).toBe('https://api.planningcenteronline.com/oauth/authorize');
+    const q = Object.fromEntries(sentTo.searchParams);
+    expect(q).toMatchObject({
+      client_id: 'smoke-client', response_type: 'code', code_challenge_method: 'S256',
+      redirect_uri: 'https://relay.example/pco-connect/', scope: 'openid groups',
+    });
+    expect(q.code_challenge).toMatch(/^[\w-]{43}$/);
+    expect(sentTo.href).not.toContain('secret');
+    // comms.church refuses anything that isn't shaped exactly like this.
+    expect(state.r).toMatch(/\/wp-admin\/admin-post\.php\?action=ccgrp_oauth_return$/);
+    expect(state.n).toMatch(/^[\w-]{16,128}$/);
+  });
+
+  test('ignores an approval this admin did not start', async ({ page }) => {
+    const { sentTo, state } = await startConnecting(page);
+    await comeBack(page, { ...state, n: 'x'.repeat(32) }, { code: `good.${sentTo.searchParams.get('code_challenge')}` });
+    await expect(page.locator('.notice-warning', { hasText: 'expired' })).toBeVisible();
+    await expect(card(page)).toContainText('Connect to Planning Center');
+  });
+
+  test('saying no at Planning Center connects nothing', async ({ page }) => {
+    const { state } = await startConnecting(page);
+    await comeBack(page, state, { error: 'denied' });
+    await expect(page.locator('.notice-warning', { hasText: "wasn't connected" })).toBeVisible();
+    await expect(card(page)).toContainText('Connect to Planning Center');
+  });
+
+  test('refuses someone without access, and says to what', async ({ page }) => {
+    await connect(page, 'noaccess');
+    await expect(page.locator('.notice-warning', { hasText: 'Not connected' })).toContainText("doesn't have access to Groups");
+    await expect(card(page)).toContainText('Connect to Planning Center');
+  });
+
+  test('stays hidden when there is no app to connect with', async ({ page }) => {
+    await page.goto(`${SETTINGS}&smoke_no_oauth=1`);
+    await expect(page.locator('#ccgrp_app_id')).toBeVisible();
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test('connects, replaces the pasted token, and shows live data', async ({ page }) => {
+    await page.goto(`${SETTINGS}&smoke_no_oauth=1`);
+    await page.locator('#ccgrp_app_id').fill('old-id');
+    await page.locator('#ccgrp_secret').fill('old-secret');
+    await page.locator('#ccgrp_secret').evaluate((el) => el.form.requestSubmit());
+    await expect(page.locator('#setting-error-settings_updated')).toBeVisible();
+    await page.goto(SETTINGS);
+    await expect(card(page)).toContainText('still uses the Personal Access Token');
+
+    await connect(page, 'good');
+    await expect(card(page)).toContainText('Connected to Smoke Church by Pat Smith.');
+    await expect(page.locator('#ccgrp_app_id')).toHaveCount(0);
+    await page.goto('/?pagename=groups');
+    await expectClean(page);
+    await expect(page.locator('body')).toContainText('Young Adults');
+    // Planning Center's private groups stay private.
+    await expect(page.locator('body')).not.toContainText('Grief Care');
+
+    // Saving the settings that are left doesn't disturb the connection.
+    await page.goto(SETTINGS);
+    await page.locator('[name="ccgrp_cache_ttl"]').evaluate((el) => el.form.requestSubmit());
+    await expect(page.locator('#setting-error-settings_updated')).toBeVisible();
+    await expect(card(page)).toContainText('Connected to Smoke Church');
+
+    await page.goto('/wp-admin/options.php');
+    const saved = await page.locator('[name="ccgrp_oauth"]').inputValue();
+    expect(saved.length).toBeGreaterThan(40);
+    expect(saved + Buffer.from(saved, 'base64').toString('latin1')).not.toMatch(/good|renewable|Smoke Church/);
+
+    await disconnect(page);
+    await page.goto(`${SETTINGS}&smoke_no_oauth=1`);
+    await expect(page.locator('#ccgrp_app_id')).toHaveValue('');
+  });
+
+  for (const [kind, label] of [['expired', 'has expired'], ['cutoff', 'was ended early']]) {
+    test(`renews by itself when its access ${label}`, async ({ page }) => {
+      await connect(page, kind);
+      await page.goto(SETTINGS);
+      await page.locator('[name="ccgrp_test"]').first().evaluate((el) => el.form.requestSubmit(el.form.querySelector('button, [type=submit]')));
+      await expect(page.locator('.notice-success', { hasText: /^\s*Connected\b/ })).toBeVisible();
+      await expect(card(page)).toContainText('Connected to Smoke Church');
+      await disconnect(page);
+    });
+  }
+
+  test('warns everywhere when it can no longer renew', async ({ page }) => {
+    await connect(page, 'revoked');
+    await page.goto('/?pagename=groups');
+    await expectClean(page);
+    await page.goto('/wp-admin/index.php');
+    await expect(page.locator('.ccgrp-oauth-lost')).toContainText('have stopped updating');
+
+    await connect(page, 'good');
+    await expect(card(page)).toContainText('Connected to Smoke Church');
+    await page.goto('/wp-admin/index.php');
+    await expect(page.locator('.ccgrp-oauth-lost')).toHaveCount(0);
+    await disconnect(page);
+  });
+});

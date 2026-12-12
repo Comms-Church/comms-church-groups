@@ -36,11 +36,14 @@ define( 'CCGRP_URL', plugin_dir_url( __FILE__ ) );
 
 require_once CCGRP_DIR . 'includes/polyfills.php';
 require_once CCGRP_DIR . 'includes/class-ccgrp-cache.php';
+require_once CCGRP_DIR . 'includes/class-ccgrp-oauth.php';
 require_once CCGRP_DIR . 'includes/class-ccgrp-api.php';
 require_once CCGRP_DIR . 'includes/class-ccgrp-renderer.php';
 require_once CCGRP_DIR . 'includes/class-ccgrp-shortcodes.php';
 require_once CCGRP_DIR . 'includes/class-ccgrp-bricks.php';
 require_once CCGRP_DIR . 'includes/class-ccgrp-blocks.php';
+
+CCGRP_OAuth::init();
 
 if ( is_admin() ) {
     require_once CCGRP_DIR . 'includes/class-ccgrp-admin.php';

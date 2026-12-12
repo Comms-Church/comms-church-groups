@@ -17,6 +17,7 @@ class CCGRP_Admin {
         add_action( 'admin_init', array( $this, 'settings' ) );
         add_action( 'admin_notices', array( $this, 'setup_notice' ) );
         add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
+        add_action( 'ccgrp_oauth_changed', array( $this, 'connection_changed' ) );
     }
 
     /** WordPress's own color picker for the accent setting. */
@@ -55,11 +56,19 @@ class CCGRP_Admin {
         add_action( 'update_option_ccgrp_secret', array( 'CCGRP_Cache', 'flush_all' ) );
     }
 
+    public function connection_changed( $now ) {
+        if ( 'connected' === $now ) {
+            delete_option( 'ccgrp_app_id' );
+            delete_option( 'ccgrp_secret' );
+        }
+        CCGRP_Cache::flush_all(); /* It may be another church's data. */
+    }
+
     public function setup_notice() {
         if ( ! current_user_can( 'manage_options' ) ) return;
         $screen = get_current_screen();
         if ( $screen && 'settings_page_ccgrp-settings' === $screen->id ) return;
-        if ( get_option( 'ccgrp_app_id' ) && get_option( 'ccgrp_secret' ) ) return;
+        if ( ( new CCGRP_API() )->is_configured() ) return;
 
         echo '<div class="notice notice-info is-dismissible"><p><strong>Comms.Church Groups:</strong> '
             . 'Connect Planning Center to start showing groups. '
@@ -73,12 +82,14 @@ class CCGRP_Admin {
         $api      = new CCGRP_API();
         $test     = null;
         $inspect  = null;
+        $has_token  = get_option( 'ccgrp_app_id' ) && get_option( 'ccgrp_secret' );
+        $show_token = CCGRP_OAuth::show_token_fields( $has_token );
 
         /* Connection test — on request, and automatically right after a save so the
            result always describes the credentials that were just entered. */
         if ( isset( $_POST['ccgrp_test'] ) && check_admin_referer( 'ccgrp_test' ) ) {
             $test = $api->test_connection();
-        } elseif ( isset( $_GET['settings-updated'] ) && get_option( 'ccgrp_app_id' ) && get_option( 'ccgrp_secret' ) ) {
+        } elseif ( isset( $_GET['settings-updated'] ) && $api->is_configured() ) {
             $test = $api->test_connection();
         }
 
@@ -90,9 +101,12 @@ class CCGRP_Admin {
         <div class="wrap">
             <h1><?php esc_html_e( 'Planning Center Groups', 'comms-church-groups' ); ?></h1>
 
+            <?php CCGRP_OAuth::card( $has_token ); ?>
+
             <form method="post" action="options.php">
                 <?php settings_fields( 'ccgrp_settings' ); ?>
                 <table class="form-table" role="presentation">
+                    <?php if ( $show_token ) : ?>
                     <tr>
                         <th><label for="ccgrp_app_id"><?php esc_html_e( 'Application ID', 'comms-church-groups' ); ?></label></th>
                         <td>
@@ -112,6 +126,7 @@ class CCGRP_Admin {
                             <p class="description"><?php esc_html_e( 'Stored server-side and never shown again, here or to visitors.', 'comms-church-groups' ); ?></p>
                         </td>
                     </tr>
+                    <?php endif; ?>
                     <tr>
                         <th><label for="ccgrp_cache_ttl"><?php esc_html_e( 'Cache lifetime (seconds)', 'comms-church-groups' ); ?></label></th>
                         <td>
@@ -135,10 +150,10 @@ class CCGRP_Admin {
             <hr>
 
             <h2><?php esc_html_e( 'Connection', 'comms-church-groups' ); ?></h2>
-            <p class="description"><?php esc_html_e( 'Saving new credentials tests them automatically. This button re-tests what is saved, not what is typed above.', 'comms-church-groups' ); ?></p>
+            <p class="description"><?php esc_html_e( 'Checks that this site can read your groups. Saving settings runs it too.', 'comms-church-groups' ); ?></p>
             <form method="post">
                 <?php wp_nonce_field( 'ccgrp_test' ); ?>
-                <button class="button" name="ccgrp_test" value="1"><?php esc_html_e( 'Test saved connection', 'comms-church-groups' ); ?></button>
+                <button class="button" name="ccgrp_test" value="1"><?php esc_html_e( 'Test connection', 'comms-church-groups' ); ?></button>
             </form>
             <?php if ( null !== $test ) : ?>
                 <?php if ( is_wp_error( $test ) ) : ?>
@@ -148,7 +163,7 @@ class CCGRP_Admin {
                         <?php
                         echo esc_html( null === $test['total']
                             ? __( 'Connected to Planning Center Groups.', 'comms-church-groups' )
-                            : sprintf( __( 'Connected — %d groups visible to this token.', 'comms-church-groups' ), (int) $test['total'] ) );
+                            : sprintf( __( 'Connected — %d groups visible.', 'comms-church-groups' ), (int) $test['total'] ) );
                         ?>
                     </p></div>
                 <?php endif; ?>
@@ -172,7 +187,7 @@ class CCGRP_Admin {
                     $mapped = $first ? CCGRP_API::flatten( $first, $inspect['included'] ?? array() ) : null;
                     ?>
                     <?php if ( ! $first ) : ?>
-                        <div class="notice notice-warning inline"><p><?php esc_html_e( 'Connected, but this token can see no groups.', 'comms-church-groups' ); ?></p></div>
+                        <div class="notice notice-warning inline"><p><?php esc_html_e( 'Connected, but no groups are visible.', 'comms-church-groups' ); ?></p></div>
                     <?php else : ?>
                         <h3><?php esc_html_e( 'What the plugin mapped', 'comms-church-groups' ); ?></h3>
                         <table class="widefat striped" style="max-width:820px">

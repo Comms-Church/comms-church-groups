@@ -139,7 +139,7 @@ class CCGRP_Shortcodes {
         return self::admin_hint(
             sprintf(
                 /* translators: %s: settings page URL */
-                __( 'Planning Center is not connected yet. <a href="%s">Add your API credentials</a>.', 'comms-church-groups' ),
+                __( 'Planning Center is not connected yet. <a href="%s">Connect it</a>.', 'comms-church-groups' ),
                 esc_url( admin_url( 'options-general.php?page=ccgrp-settings' ) )
             ),
             false

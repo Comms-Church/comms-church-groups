@@ -17,6 +17,11 @@ class CCGRP_API {
 
     const BASE_URL = 'https://api.planningcenteronline.com/groups/v2';
 
+    /** Newer versions drop Group's `listed`, which flatten() needs to keep private groups off
+        the site: without it every group is hidden. Named here so an app or token that
+        defaults to a newer one still works. */
+    const API_VERSION = '2023-07-10';
+
     /** Hard ceiling so a runaway/huge account can't hang a page render. */
     const MAX_PAGES = 20;
 
@@ -29,13 +34,13 @@ class CCGRP_API {
     }
 
     public function is_configured() {
-        return ! empty( $this->app_id ) && ! empty( $this->secret );
+        return 'none' !== CCGRP_OAuth::status() || ( ! empty( $this->app_id ) && ! empty( $this->secret ) );
     }
 
     /**
      * Authenticated GET. Returns the decoded body, or WP_Error (status in error data).
      */
-    public function get( $endpoint, $params = array() ) {
+    public function get( $endpoint, $params = array(), $renew = false ) {
         if ( ! $this->is_configured() ) {
             return new WP_Error(
                 'ccgrp_not_configured',
@@ -43,12 +48,16 @@ class CCGRP_API {
             );
         }
 
+        $auth = CCGRP_OAuth::authorization( $this->app_id, $this->secret, $renew );
+        if ( is_wp_error( $auth ) ) return $auth;
+
         $url = add_query_arg( $params, self::BASE_URL . $endpoint );
 
         $response = wp_remote_get( $url, array(
             'headers' => array(
-                'Authorization' => 'Basic ' . base64_encode( $this->app_id . ':' . $this->secret ),
-                'Content-Type'  => 'application/json',
+                'Authorization'     => $auth,
+                'Content-Type'      => 'application/json',
+                'X-PCO-API-Version' => self::API_VERSION,
             ),
             'timeout' => 15,
         ) );
@@ -60,9 +69,12 @@ class CCGRP_API {
 
         if ( 200 !== $code ) {
             $msg = $body['errors'][0]['detail'] ?? $body['errors'][0]['title'] ?? __( 'Unknown API error.', 'comms-church-groups' );
+            if ( ! $renew && CCGRP_OAuth::can_retry( $code, $msg ) ) return $this->get( $endpoint, $params, true );
             /* 401/403 are almost always bad credentials or a token missing the Groups scope —
                say so plainly, since the raw PCO message is unhelpful. */
-            if ( in_array( $code, array( 401, 403 ), true ) ) {
+            if ( 'none' !== CCGRP_OAuth::status() || false !== strpos( $msg, 'TRASH_PANDA' ) ) {
+                $msg = CCGRP_OAuth::explain( $msg );
+            } elseif ( in_array( $code, array( 401, 403 ), true ) ) {
                 $msg = __( 'Planning Center rejected the credentials (check the App ID / Secret, and that the token has access to Groups).', 'comms-church-groups' );
             }
             return new WP_Error( 'ccgrp_api_error', $msg, array( 'status' => $code ) );

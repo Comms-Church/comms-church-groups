@@ -40,7 +40,7 @@ class CCGRP_Renderer {
             'show_filter' => true,
             'show_image'  => true,
             'show_schedule' => true,
-            'show_location' => true,
+            'show_location' => false,
             'show_desc'   => true,
             'empty_text'  => __( 'No groups are open right now — check back soon.', 'comms-church-groups' ),
         ) );
@@ -119,7 +119,7 @@ class CCGRP_Renderer {
     /** One group card. */
     public static function render_card( $g, $atts = array() ) {
         $atts = wp_parse_args( $atts, array(
-            'show_image' => true, 'show_schedule' => true, 'show_location' => true,
+            'show_image' => true, 'show_schedule' => true, 'show_location' => false,
             'show_desc'  => true, 'media_placeholder' => false,
         ) );
 

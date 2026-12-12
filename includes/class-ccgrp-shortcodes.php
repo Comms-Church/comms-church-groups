@@ -32,7 +32,7 @@ class CCGRP_Shortcodes {
             'filter'    => 'yes',
             'image'     => 'yes',
             'schedule'  => 'yes',
-            'location'  => 'yes',
+            'location'  => 'no',  // Off unless asked for: groups often meet in homes.
             'desc'      => 'yes',
             'empty_text'=> '',
         ), $atts, 'cc_groups' );
@@ -91,7 +91,7 @@ class CCGRP_Shortcodes {
             'id'       => '',
             'image'    => 'yes',
             'schedule' => 'yes',
-            'location' => 'yes',
+            'location' => 'no',
             'desc'     => 'yes',
         ), $atts, 'cc_group' );
 

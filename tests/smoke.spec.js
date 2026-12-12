@@ -158,13 +158,17 @@ test.describe.serial('Connect to Planning Center', () => {
     await expect(page.locator('body')).toContainText('Young Adults');
     // Planning Center's private groups stay private.
     await expect(page.locator('body')).not.toContainText('Grief Care');
-    // A meeting place shows only when the leader made it exact; a home set to
-    // approximate, and a leader's email, never reach the public page.
-    await expect(page.locator('body')).toContainText('Main Campus');
+    // Meeting places are off unless a page asks for them, and leaders' emails never show.
     await expect(page.locator('body')).toContainText('Tuesday Bible Study');
+    await expect(page.locator('body')).not.toContainText('Main Campus');
+    await expect(page.locator('body')).not.toContainText('Smith Home');
+    expect(await page.content()).not.toContain('leader@smoke.example');
+    // Asked for, a place shows only when the leader made it exact: never a home set to approximate.
+    await page.goto('/?pagename=groups-with-places');
+    await expectClean(page);
+    await expect(page.locator('body')).toContainText('Main Campus');
     await expect(page.locator('body')).not.toContainText('Smith Home');
     await expect(page.locator('body')).not.toContainText('123 Elm');
-    expect(await page.content()).not.toContain('leader@smoke.example');
 
     // Saving the settings that are left doesn't disturb the connection.
     await page.goto(SETTINGS);

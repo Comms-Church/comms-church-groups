@@ -59,7 +59,7 @@ Put these anywhere shortcodes run — a page, a Bricks Shortcode element, a bloc
 | `[cc_groups limit="3" filter="no"]` | A teaser row for a home page |
 | `[cc_group id="123"]` | One specific group |
 
-Other attributes: `image`, `schedule`, `location` (all `yes`/`no`), and `empty_text`.
+Other attributes: `image` and `schedule` (`yes`/`no`, on by default), `location` (`yes`/`no`, **off** by default), and `empty_text`.
 
 ## Connecting to Planning Center
 
@@ -76,7 +76,7 @@ In **Settings → PCO Groups**, click **Connect to Planning Center** and sign in
 ## What reaches the public website
 
 - Only groups that are listed in Planning Center's public group directory and not archived. Private and unlisted groups never show (if Planning Center doesn't say, the group is treated as private).
-- A meeting place shows only when the group's location is set to **Exact** for non-members ("Non-Member Display" in Groups). Homes set to Approximate or Hidden show nothing: the API gives a signed-in admin the exact address whatever the leader chose, so the plugin can't show a safe approximate one.
+- Meeting places are off unless a page asks for them (`location="yes"`, or Show location in the block or Bricks element). Even then, a meeting place shows only when the group's location is set to **Exact** for non-members ("Non-Member Display" in Groups). Homes set to Approximate or Hidden show nothing: the API gives a signed-in admin the exact address whatever the leader chose, so the plugin can't show a safe approximate one.
 - Leaders' email addresses are never shown. Visitors use the group's Church Center page to join or get in touch.
 - No member names or rosters are read.
 

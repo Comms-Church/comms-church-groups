@@ -161,6 +161,7 @@ test.describe.serial('Connect to Planning Center', () => {
     // Meeting places are off unless a page asks for them, and leaders' emails never show.
     await expect(page.locator('body')).toContainText('Tuesday Bible Study');
     await expect(page.locator('body')).not.toContainText('Main Campus');
+    expect((await page.content()).toLowerCase()).not.toContain('main campus'); // nor in the page source
     await expect(page.locator('body')).not.toContainText('Smith Home');
     expect(await page.content()).not.toContain('leader@smoke.example');
     // Asked for, a place shows only when the leader made it exact: never a home set to approximate.
@@ -169,6 +170,12 @@ test.describe.serial('Connect to Planning Center', () => {
     await expect(page.locator('body')).toContainText('Main Campus');
     await expect(page.locator('body')).not.toContainText('Smith Home');
     await expect(page.locator('body')).not.toContainText('123 Elm');
+
+    // The editor's group picker leaves private groups out too: contributors can open it.
+    await page.goto('/wp-admin/post-new.php');
+    const offered = await page.evaluate(() => window.CCGRPBlocks.groups.map((g) => g.name));
+    expect(offered).toContain('Young Adults');
+    expect(offered.join()).not.toContain('Grief Care');
 
     // Saving the settings that are left doesn't disturb the connection.
     await page.goto(SETTINGS);
@@ -218,4 +225,36 @@ test.describe('Updates', () => {
     expect(await check('99.0.0')).toEqual({ offered: '99.0.0', package: 'https://example.com/comms-church-groups.zip', current: false });
     expect(await check('0.0.1')).toEqual({ offered: null, package: null, current: true });
   });
+});
+
+test.describe.serial('A copied or deleted site', () => {
+  const ask = async (request, what) => (await request.get(`/?smoke_connection=${what}`)).json();
+  test.afterAll(async ({ playwright, baseURL }) => {
+    const request = await playwright.request.newContext({ baseURL });
+    await ask(request, 'restore');
+    await request.dispose();
+  });
+
+  test("a copy doesn't use, renew or cancel the original site's connection", async ({ request }) => {
+    const r = await ask(request, 'copy');
+    const works = { status: 'connected', token: 'new', calls: ['token'] };
+    expect(r.here).toEqual(works);
+    expect(r.www).toEqual(works); // same site, only https and www
+    expect(r.copy).toEqual({ status: 'lost', token: null, calls: [] });
+    expect(r.back).toEqual(works);
+  });
+
+  test('deleting the plugin cancels its access and leaves no keys behind', async ({ request }) => {
+    expect(await ask(request, 'seed')).toBe('seeded');
+    expect(await ask(request, 'uninstall')).toEqual({ loaded: false, calls: ['revoke'], left: [] });
+    expect(await ask(request, 'restore')).toBe('restored');
+    // Deleting it from a copy must not cut off the original.
+    expect(await ask(request, 'seed')).toBe('seeded');
+    expect(await ask(request, 'uninstall_copy')).toEqual({ loaded: false, calls: [], left: [] });
+  });
+});
+
+test("after switching churches, an outage doesn't bring back the last church's data", async ({ request }) => {
+  const r = await (await request.get('/?smoke_cache=1')).json();
+  expect(r).toEqual({ cleared: ['First Church'], switched: null, expired_rows: 0 });
 });

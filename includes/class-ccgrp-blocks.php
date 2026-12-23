@@ -149,6 +149,8 @@ class CCGRP_Blocks {
 
             if ( ! is_wp_error( $list ) ) {
                 foreach ( $list as $g ) {
+                    // Everyone who can open the editor sees this list, and a card won't show these anyway.
+                    if ( empty( $g['listed'] ) || ! empty( $g['archived'] ) ) continue;
                     $groups[] = array(
                         'id'   => (string) $g['id'],
                         'name' => $g['name'] !== '' ? $g['name'] : ( 'Group ' . $g['id'] ),

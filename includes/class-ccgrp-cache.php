@@ -65,7 +65,7 @@ class CCGRP_Cache {
      * salted, though: a flush-then-failed-fetch must not resurrect an old-shaped payload.
      */
     private static function stale_key( $cache_key ) {
-        return 'ccgrp_s_' . md5( self::version_salt() . '|' . $cache_key );
+        return 'ccgrp_s_' . md5( self::version_salt() . '|' . get_option( 'ccgrp_cache_church', 0 ) . '|' . $cache_key );
     }
 
     /** Breaker key: NOT generation-salted — a rate limit is a rate limit. */
@@ -129,6 +129,12 @@ class CCGRP_Cache {
         self::cleanup_expired();
     }
 
+    /** The connection changed, so drop the stale copies too: they may be another church's. */
+    public static function forget_church() {
+        update_option( 'ccgrp_cache_church', (int) get_option( 'ccgrp_cache_church', 0 ) + 1 );
+        self::flush_all();
+    }
+
     /**
      * Flush caches related to one group. Because list views embed many
      * groups, any group change also invalidates lists — and since live
@@ -145,7 +151,7 @@ class CCGRP_Cache {
         self::flush_all();
     }
 
-    /** Delete only EXPIRED ccpco transients (cheap housekeeping, correct SQL pair-wise). */
+    /** Delete only EXPIRED ccgrp transients (cheap housekeeping, correct SQL pair-wise). */
     private static function cleanup_expired() {
         global $wpdb;
         $now = time();
@@ -153,7 +159,7 @@ class CCGRP_Cache {
         $names = $wpdb->get_col( $wpdb->prepare(
             "SELECT option_name FROM {$wpdb->options}
              WHERE option_name LIKE %s AND option_value < %d LIMIT 200",
-            $wpdb->esc_like( '_transient_timeout_ccpco' ) . '%',
+            $wpdb->esc_like( '_transient_timeout_ccgrp' ) . '%',
             $now
         ) );
         foreach ( (array) $names as $timeout_name ) {

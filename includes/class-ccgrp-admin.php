@@ -52,8 +52,8 @@ class CCGRP_Admin {
             },
         ) );
         /* Credentials changing means every cached payload is suspect. */
-        add_action( 'update_option_ccgrp_app_id', array( 'CCGRP_Cache', 'flush_all' ) );
-        add_action( 'update_option_ccgrp_secret', array( 'CCGRP_Cache', 'flush_all' ) );
+        add_action( 'update_option_ccgrp_app_id', array( 'CCGRP_Cache', 'forget_church' ) );
+        add_action( 'update_option_ccgrp_secret', array( 'CCGRP_Cache', 'forget_church' ) );
     }
 
     public function connection_changed( $now ) {
@@ -61,7 +61,7 @@ class CCGRP_Admin {
             delete_option( 'ccgrp_app_id' );
             delete_option( 'ccgrp_secret' );
         }
-        CCGRP_Cache::flush_all(); /* It may be another church's data. */
+        CCGRP_Cache::forget_church(); /* It may be another church's data. */
     }
 
     public function setup_notice() {

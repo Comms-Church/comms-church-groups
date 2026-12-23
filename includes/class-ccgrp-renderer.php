@@ -145,7 +145,7 @@ class CCGRP_Renderer {
         ob_start();
         ?>
         <article class="ccgrp-card" role="listitem"
-                 data-name="<?php echo esc_attr( strtolower( $g['name'] . ' ' . $desc . ' ' . $loc ) ); ?>"
+                 data-name="<?php echo esc_attr( strtolower( $g['name'] . ' ' . $desc . ( $atts['show_location'] ? ' ' . $loc : '' ) ) ); ?>"
                  data-type="<?php echo esc_attr( $type ); ?>">
 
             <?php if ( $atts['show_image'] && ! empty( $g['image'] ) ) : ?>

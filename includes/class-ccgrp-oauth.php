@@ -26,12 +26,16 @@ class CCGRP_OAuth {
     const SCOPE    = 'openid groups'; // openid: who connected, and for which church
     const PROBE    = 'https://api.planningcenteronline.com/groups/v2/groups?per_page=1'; // proves the person can open PRODUCT
 
-    public static function init() {
+    /** The Comms.Church app at Planning Center. Also needed by uninstall(), when nothing has run init(). */
+    private static function app() {
         // The Comms.Church app at Planning Center. The ID isn't a secret. Both can be set in
         // wp-config.php for testing; an empty ID hides "Connect to Planning Center".
         if ( ! defined( 'CCGRP_OAUTH_CLIENT_ID' ) )    define( 'CCGRP_OAUTH_CLIENT_ID', '28de647b8922b3b0bc671c0935ffbe8c7e6c78a46bf2b686bfb30f4aadd91733' );
         if ( ! defined( 'CCGRP_OAUTH_REDIRECT_URI' ) ) define( 'CCGRP_OAUTH_REDIRECT_URI', 'https://comms.church/pco-connect/' );
+    }
 
+    public static function init() {
+        self::app();
         add_action( 'admin_post_ccgrp_oauth_start',      array( __CLASS__, 'start' ) );
         add_action( 'admin_post_ccgrp_oauth_return',     array( __CLASS__, 'finish' ) );
         add_action( 'admin_post_ccgrp_oauth_disconnect', array( __CLASS__, 'disconnect' ) );
@@ -52,7 +56,21 @@ class CCGRP_OAuth {
     public static function status() {
         if ( ! get_option( self::OPTION ) ) return 'none';
         $c = self::load();
-        return $c && empty( $c['lost'] ) ? 'connected' : 'lost';
+        return $c && empty( $c['lost'] ) && ! self::moved( $c ) ? 'connected' : 'lost';
+    }
+
+    /** This site's address, ignoring http or https and www. */
+    private static function site() {
+        $u = wp_parse_url( (string) get_option( 'home' ) );
+        return preg_replace( '/^www\./', '', strtolower( $u['host'] ?? '' ) ) . ( isset( $u['port'] ) ? ':' . $u['port'] : '' ) . rtrim( $u['path'] ?? '', '/' );
+    }
+
+    /**
+     * Was this connection made at another address? Then this site is probably a copy (staging,
+     * say), and using, renewing or canceling the connection could cut off the original.
+     */
+    private static function moved( $c ) {
+        return ! empty( $c['site'] ) && $c['site'] !== self::site();
     }
 
     /** Pasted tokens: the only way in until Connect is available, then just for sites still on one. */
@@ -80,6 +98,7 @@ class CCGRP_OAuth {
     }
 
     private static function save( $data ) {
+        $data['site'] = self::site();
         $nonce = random_bytes( SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
         $box   = sodium_crypto_secretbox( wp_json_encode( $data ), $nonce, self::key() );
         update_option( self::OPTION, base64_encode( $nonce . $box ), false );
@@ -119,7 +138,7 @@ class CCGRP_OAuth {
      */
     public static function access_token( $renew = false ) {
         $c = self::load();
-        if ( ! $c || ! empty( $c['lost'] ) ) return self::lost_error();
+        if ( ! $c || ! empty( $c['lost'] ) || self::moved( $c ) ) return self::lost_error();
         if ( ! $renew && $c['expires'] > time() + 5 * MINUTE_IN_SECONDS ) return $c['access'];
 
         $new = self::request_token( array( 'grant_type' => 'refresh_token', 'refresh_token' => $c['refresh'] ) );
@@ -273,11 +292,22 @@ class CCGRP_OAuth {
         ) );
     }
 
+    /** Cancel this site's access at Planning Center and forget it. A copy only forgets. */
+    private static function remove() {
+        $c = self::load();
+        if ( ! empty( $c['refresh'] ) && ! self::moved( $c ) ) self::revoke( $c['refresh'] );
+        delete_option( self::OPTION );
+    }
+
+    /** For uninstall.php. */
+    public static function uninstall() {
+        self::app();
+        self::remove();
+    }
+
     public static function disconnect() {
         self::authorize_request( 'disconnect' );
-        $c = self::load();
-        if ( ! empty( $c['refresh'] ) ) self::revoke( $c['refresh'] );
-        delete_option( self::OPTION );
+        self::remove();
         do_action( 'ccgrp_oauth_changed', 'disconnected' );
         self::done( 'success', __( 'Planning Center is disconnected.', 'comms-church-groups' ) );
     }
@@ -296,7 +326,9 @@ class CCGRP_OAuth {
         if ( 'lost' === self::status() ) {
             printf(
                 '<div class="notice notice-error ccgrp-oauth-lost"><p>%s <a href="%s">%s</a></p></div>',
-                esc_html__( 'Planning Center is disconnected, so groups on your site have stopped updating.', 'comms-church-groups' ),
+                self::moved( (array) self::load() )
+                    ? esc_html__( 'This site has a new address or is a copy of another one, so it isn\'t using the Planning Center connection it came with. The original site isn\'t affected.', 'comms-church-groups' )
+                    : esc_html__( 'Planning Center is disconnected, so groups on your site have stopped updating.', 'comms-church-groups' ),
                 esc_url( self::action_url( 'start' ) ),
                 esc_html__( 'Reconnect', 'comms-church-groups' )
             );
